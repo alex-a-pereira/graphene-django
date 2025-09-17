@@ -36,6 +36,8 @@ def schema():
                 "reporter__a_choice": ["exact", "in"],
             }
 
+            extra_kwargs = {"reporter": {"required": False}}
+
     class Query(graphene.ObjectType):
         all_reporters = DjangoConnectionField(ReporterType)
         all_articles = DjangoFilterConnectionField(ArticleType)
@@ -135,7 +137,7 @@ def test_filter_enum_field_schema_type(schema):
   headline: String!
   pubDate: Date!
   pubDateTime: DateTime!
-  reporter: ReporterType!
+  reporter: ReporterType
   editor: ReporterType!
 
   """Language"""
