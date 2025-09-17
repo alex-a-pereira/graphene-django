@@ -23,7 +23,12 @@ ALL_FIELDS = "__all__"
 
 
 def construct_fields(
-    model, registry, only_fields, exclude_fields, convert_choices_to_enum=None
+    model,
+    registry,
+    only_fields,
+    exclude_fields,
+    convert_choices_to_enum=None,
+    extra_kwargs=None,
 ):
     _model_fields = get_model_fields(model)
 
@@ -54,8 +59,15 @@ def construct_fields(
             else:
                 _convert_choices_to_enum = False
 
+        extra_kwargs_for_field = None
+        if isinstance(extra_kwargs, dict):
+            extra_kwargs_for_field = extra_kwargs.get(name, {})
+
         converted = convert_django_field_with_choices(
-            field, registry, convert_choices_to_enum=_convert_choices_to_enum
+            field,
+            registry,
+            convert_choices_to_enum=_convert_choices_to_enum,
+            extra_kwargs=extra_kwargs_for_field,
         )
         fields[name] = converted
 
@@ -218,8 +230,12 @@ class DjangoObjectType(ObjectType):
                 stacklevel=2,
             )
 
+        extra_kwargs = options.get("extra_kwargs", {})
+
         django_fields = yank_fields_from_attrs(
-            construct_fields(model, registry, fields, exclude, convert_choices_to_enum),
+            construct_fields(
+                model, registry, fields, exclude, convert_choices_to_enum, extra_kwargs
+            ),
             _as=graphene.Field,
         )
 

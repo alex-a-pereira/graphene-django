@@ -149,7 +149,7 @@ def convert_choice_field_to_enum(field, name=None):
 
 
 def convert_django_field_with_choices(
-    field, registry=None, convert_choices_to_enum=None
+    field, registry=None, convert_choices_to_enum=None, extra_kwargs=None
 ):
     if registry is not None:
         converted = registry.get_converted_field(field)
@@ -168,7 +168,7 @@ def convert_django_field_with_choices(
             description=get_django_field_description(field), required=required
         ).mount_as(EnumValueField)
     else:
-        converted = convert_django_field(field, registry)
+        converted = convert_django_field(field, registry, extra_kwargs)
     if registry is not None:
         registry.register_converted_field(field, converted)
     return converted
@@ -179,7 +179,7 @@ def get_django_field_description(field):
 
 
 @singledispatch
-def convert_django_field(field, registry=None):
+def convert_django_field(field, registry=None, extra_kwargs=None):
     raise Exception(
         f"Don't know how to convert the Django field {field} ({field.__class__})"
     )
@@ -193,7 +193,7 @@ def convert_django_field(field, registry=None):
 @convert_django_field.register(models.GenericIPAddressField)
 @convert_django_field.register(models.FileField)
 @convert_django_field.register(models.FilePathField)
-def convert_field_to_string(field, registry=None):
+def convert_field_to_string(field, registry=None, extra_kwargs=None):
     return String(
         description=get_django_field_description(field), required=not field.null
     )
@@ -202,19 +202,19 @@ def convert_field_to_string(field, registry=None):
 @convert_django_field.register(models.AutoField)
 @convert_django_field.register(models.BigAutoField)
 @convert_django_field.register(models.SmallAutoField)
-def convert_field_to_id(field, registry=None):
+def convert_field_to_id(field, registry=None, extra_kwargs=None):
     return ID(description=get_django_field_description(field), required=not field.null)
 
 
 @convert_django_field.register(models.UUIDField)
-def convert_field_to_uuid(field, registry=None):
+def convert_field_to_uuid(field, registry=None, extra_kwargs=None):
     return UUID(
         description=get_django_field_description(field), required=not field.null
     )
 
 
 @convert_django_field.register(models.BigIntegerField)
-def convert_big_int_field(field, registry=None):
+def convert_big_int_field(field, registry=None, extra_kwargs=None):
     return BigInt(description=field.help_text, required=not field.null)
 
 
@@ -222,20 +222,20 @@ def convert_big_int_field(field, registry=None):
 @convert_django_field.register(models.PositiveSmallIntegerField)
 @convert_django_field.register(models.SmallIntegerField)
 @convert_django_field.register(models.IntegerField)
-def convert_field_to_int(field, registry=None):
+def convert_field_to_int(field, registry=None, extra_kwargs=None):
     return Int(description=get_django_field_description(field), required=not field.null)
 
 
 @convert_django_field.register(models.NullBooleanField)
 @convert_django_field.register(models.BooleanField)
-def convert_field_to_boolean(field, registry=None):
+def convert_field_to_boolean(field, registry=None, extra_kwargs=None):
     return Boolean(
         description=get_django_field_description(field), required=not field.null
     )
 
 
 @convert_django_field.register(models.DecimalField)
-def convert_field_to_decimal(field, registry=None):
+def convert_field_to_decimal(field, registry=None, extra_kwargs=None):
     return Decimal(
         description=get_django_field_description(field), required=not field.null
     )
@@ -243,35 +243,35 @@ def convert_field_to_decimal(field, registry=None):
 
 @convert_django_field.register(models.FloatField)
 @convert_django_field.register(models.DurationField)
-def convert_field_to_float(field, registry=None):
+def convert_field_to_float(field, registry=None, extra_kwargs=None):
     return Float(
         description=get_django_field_description(field), required=not field.null
     )
 
 
 @convert_django_field.register(models.DateTimeField)
-def convert_datetime_to_string(field, registry=None):
+def convert_datetime_to_string(field, registry=None, extra_kwargs=None):
     return DateTime(
         description=get_django_field_description(field), required=not field.null
     )
 
 
 @convert_django_field.register(models.DateField)
-def convert_date_to_string(field, registry=None):
+def convert_date_to_string(field, registry=None, extra_kwargs=None):
     return Date(
         description=get_django_field_description(field), required=not field.null
     )
 
 
 @convert_django_field.register(models.TimeField)
-def convert_time_to_string(field, registry=None):
+def convert_time_to_string(field, registry=None, extra_kwargs=None):
     return Time(
         description=get_django_field_description(field), required=not field.null
     )
 
 
 @convert_django_field.register(models.OneToOneRel)
-def convert_onetoone_field_to_djangomodel(field, registry=None):
+def convert_onetoone_field_to_djangomodel(field, registry=None, extra_kwargs=None):
     from graphene.utils.str_converters import to_snake_case
 
     from .types import DjangoObjectType
@@ -328,10 +328,11 @@ def convert_onetoone_field_to_djangomodel(field, registry=None):
 
                 return custom_resolver
 
-        return CustomField(
-            _type,
-            required=not field.null,
-        )
+        kwargz = {"required": not field.null}
+        if isinstance(extra_kwargs, dict):
+            kwargz.update(extra_kwargs)
+
+        return CustomField(_type, **kwargz)
 
     return Dynamic(dynamic_type)
 
@@ -339,7 +340,7 @@ def convert_onetoone_field_to_djangomodel(field, registry=None):
 @convert_django_field.register(models.ManyToManyField)
 @convert_django_field.register(models.ManyToManyRel)
 @convert_django_field.register(models.ManyToOneRel)
-def convert_field_to_list_or_connection(field, registry=None):
+def convert_field_to_list_or_connection(field, registry=None, extra_kwargs=None):
     model = field.related_model
 
     def dynamic_type():
@@ -378,7 +379,7 @@ def convert_field_to_list_or_connection(field, registry=None):
 
 @convert_django_field.register(models.OneToOneField)
 @convert_django_field.register(models.ForeignKey)
-def convert_field_to_djangomodel(field, registry=None):
+def convert_field_to_djangomodel(field, registry=None, extra_kwargs=None):
     from graphene.utils.str_converters import to_snake_case
 
     from .types import DjangoObjectType
@@ -462,17 +463,20 @@ def convert_field_to_djangomodel(field, registry=None):
 
                 return custom_resolver
 
-        return CustomField(
-            _type,
-            description=get_django_field_description(field),
-            required=not field.null,
-        )
+        kwargz = {
+            "required": not field.null,
+            "description": get_django_field_description(field),
+        }
+        if isinstance(extra_kwargs, dict):
+            kwargz.update(extra_kwargs)
+
+        return CustomField(_type, **kwargz)
 
     return Dynamic(dynamic_type)
 
 
 @convert_django_field.register(ArrayField)
-def convert_postgres_array_to_list(field, registry=None):
+def convert_postgres_array_to_list(field, registry=None, extra_kwargs=None):
     inner_type = convert_django_field(field.base_field)
     if not isinstance(inner_type, (List, NonNull)):
         inner_type = (
@@ -489,14 +493,14 @@ def convert_postgres_array_to_list(field, registry=None):
 
 @convert_django_field.register(HStoreField)
 @convert_django_field.register(models.JSONField)
-def convert_json_field_to_string(field, registry=None):
+def convert_json_field_to_string(field, registry=None, extra_kwargs=None):
     return JSONString(
         description=get_django_field_description(field), required=not field.null
     )
 
 
 @convert_django_field.register(RangeField)
-def convert_postgres_range_to_string(field, registry=None):
+def convert_postgres_range_to_string(field, registry=None, extra_kwargs=None):
     inner_type = convert_django_field(field.base_field)
     if not isinstance(inner_type, (List, NonNull)):
         inner_type = (
